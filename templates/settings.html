@@ -1,0 +1,227 @@
+{% extends "base.html" %}
+
+{% block title %}Settings - Story Manager{% endblock %}
+
+{% block content %}
+<div class="settings-page">
+    <h2>Listmonk Configuration</h2>
+    <p class="description">Configure your Listmonk server to enable newsletter sending functionality.</p>
+
+    <div id="statusMessage" class="message" style="display: none;"></div>
+
+    <div class="card">
+        <form id="listmonkConfigForm">
+            <div class="form-group">
+                <label for="listmonk_url">Listmonk Server URL *</label>
+                <input
+                    type="url"
+                    id="listmonk_url"
+                    name="listmonk_url"
+                    placeholder="http://localhost:9000"
+                    required
+                >
+                <small>The base URL of your Listmonk installation</small>
+            </div>
+
+            <div class="form-group">
+                <label for="api_username">API Username *</label>
+                <input
+                    type="text"
+                    id="api_username"
+                    name="api_username"
+                    placeholder="admin"
+                    required
+                >
+                <small>Your Listmonk API username</small>
+            </div>
+
+            <div class="form-group">
+                <label for="api_token">API Token *</label>
+                <input
+                    type="password"
+                    id="api_token"
+                    name="api_token"
+                    placeholder="Enter API token"
+                    required
+                >
+                <small>Your Listmonk API token/password</small>
+            </div>
+
+            <div class="form-group">
+                <label for="default_list_id">Default Mailing List ID</label>
+                <input
+                    type="number"
+                    id="default_list_id"
+                    name="default_list_id"
+                    placeholder="1"
+                >
+                <small>Optional: Default list to use for newsletters</small>
+            </div>
+
+            <div class="form-group">
+                <label for="default_template_id">Default Template ID</label>
+                <input
+                    type="number"
+                    id="default_template_id"
+                    name="default_template_id"
+                    placeholder="1"
+                >
+                <small>Optional: Default template for newsletters</small>
+            </div>
+
+            <div class="form-group">
+                <label for="default_from_email">Default From Email</label>
+                <input
+                    type="email"
+                    id="default_from_email"
+                    name="default_from_email"
+                    placeholder="Newsletter <noreply@example.com>"
+                >
+                <small>Optional: Default sender email address</small>
+            </div>
+
+            <div class="button-group">
+                <button type="button" id="testConnectionBtn" class="btn btn-secondary">
+                    Test Connection
+                </button>
+                <button type="submit" class="btn btn-primary">
+                    Save Configuration
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <div class="card info-card">
+        <h3>How to get your API credentials</h3>
+        <ol>
+            <li>Open your Listmonk admin interface</li>
+            <li>Navigate to Settings → Users</li>
+            <li>Create or use an existing API user</li>
+            <li>Copy the username and token</li>
+            <li>Paste them into the fields above</li>
+        </ol>
+        <p><strong>Note:</strong> Make sure your Listmonk server is accessible from this application.</p>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Load existing configuration on page load
+document.addEventListener('DOMContentLoaded', function() {
+    loadConfiguration();
+});
+
+async function loadConfiguration() {
+    try {
+        const response = await fetch('/api/listmonk/config');
+        const data = await response.json();
+
+        if (data.success && data.config) {
+            document.getElementById('listmonk_url').value = data.config.listmonk_url || '';
+            document.getElementById('api_username').value = data.config.api_username || '';
+            document.getElementById('default_list_id').value = data.config.default_list_id || '';
+            document.getElementById('default_template_id').value = data.config.default_template_id || '';
+            document.getElementById('default_from_email').value = data.config.default_from_email || '';
+
+            showMessage('Configuration loaded successfully', 'success');
+        }
+    } catch (error) {
+        console.log('No existing configuration found or error loading:', error);
+    }
+}
+
+// Test connection
+document.getElementById('testConnectionBtn').addEventListener('click', async function() {
+    const url = document.getElementById('listmonk_url').value;
+    const username = document.getElementById('api_username').value;
+    const token = document.getElementById('api_token').value;
+
+    if (!url || !username || !token) {
+        showMessage('Please fill in URL, username, and token to test connection', 'error');
+        return;
+    }
+
+    this.disabled = true;
+    this.textContent = 'Testing...';
+
+    try {
+        // First save config temporarily, then test
+        const testConfig = {
+            listmonk_url: url,
+            api_username: username,
+            api_token: token
+        };
+
+        const response = await fetch('/api/listmonk/test', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(testConfig)
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+            showMessage('Connection successful! Your Listmonk server is reachable.', 'success');
+        } else {
+            showMessage('Connection failed: ' + data.error, 'error');
+        }
+    } catch (error) {
+        showMessage('Error testing connection: ' + error.message, 'error');
+    } finally {
+        this.disabled = false;
+        this.textContent = 'Test Connection';
+    }
+});
+
+// Save configuration
+document.getElementById('listmonkConfigForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+
+    const formData = {
+        listmonk_url: document.getElementById('listmonk_url').value,
+        api_username: document.getElementById('api_username').value,
+        api_token: document.getElementById('api_token').value,
+        default_list_id: parseInt(document.getElementById('default_list_id').value) || null,
+        default_template_id: parseInt(document.getElementById('default_template_id').value) || null,
+        default_from_email: document.getElementById('default_from_email').value || null
+    };
+
+    try {
+        const response = await fetch('/api/listmonk/config', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(formData)
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+            showMessage('Configuration saved successfully!', 'success');
+            // Clear the password field for security
+            document.getElementById('api_token').value = '';
+        } else {
+            showMessage('Failed to save configuration: ' + data.error, 'error');
+        }
+    } catch (error) {
+        showMessage('Error saving configuration: ' + error.message, 'error');
+    }
+});
+
+function showMessage(message, type) {
+    const messageDiv = document.getElementById('statusMessage');
+    messageDiv.textContent = message;
+    messageDiv.className = 'message ' + (type === 'success' ? 'success' : 'error');
+    messageDiv.style.display = 'block';
+
+    // Auto-hide after 5 seconds
+    setTimeout(() => {
+        messageDiv.style.display = 'none';
+    }, 5000);
+}
+</script>
+{% endblock %}
